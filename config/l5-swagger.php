@@ -20,7 +20,7 @@ return [
                  */
                 "use_absolute_path" => env(
                     "L5_SWAGGER_USE_ABSOLUTE_PATH",
-                    true,
+                    false,
                 ),
 
                 /*
@@ -88,7 +88,7 @@ return [
             /*
              * Absolute path to location where parsed annotations will be stored
              */
-            "docs" => storage_path("api-docs"),
+            "docs" => base_path("api-docs"),
 
             /*
              * Absolute path to directory where to export views
@@ -327,11 +327,9 @@ return [
         /*
          * Constants which can be used in annotations
          */
-        "constants" => [
-            "L5_SWAGGER_CONST_HOST" => env(
-                "L5_SWAGGER_CONST_HOST",
-                "http://127.0.0.1:8000",
-            ),
+        'constants' => [
+            'L5_SWAGGER_CONST_HOST' => 'https://portohansgunawan.my.id',
         ],
     ],
 ];
+

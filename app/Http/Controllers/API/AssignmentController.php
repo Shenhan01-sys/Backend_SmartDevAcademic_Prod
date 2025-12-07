@@ -23,37 +23,15 @@ class AssignmentController extends Controller
     }
 
     /**
-     * Display a listing of the resource.
-     *
      * @OA\Get(
-     *     path="/api/v1/assignments",
-     *     summary="Get all assignments",
-     *     description="Retrieve assignments based on user role. Admin sees all, instructor sees their courses, student sees enrolled courses",
-     *     tags={"Assignments"},
-     *     security={{"bearerAuth":{}}},
-     *     @OA\Response(
-     *         response=200,
-     *         description="Successful operation",
-     *         @OA\JsonContent(
-     *             type="array",
-     *             @OA\Items(
-     *                 @OA\Property(property="id", type="integer", example=1),
-     *                 @OA\Property(property="course_id", type="integer", example=1),
-     *                 @OA\Property(property="title", type="string", example="Quiz Mingguan 1"),
-     *                 @OA\Property(property="description", type="string", example="Kerjakan quiz dengan teliti"),
-     *                 @OA\Property(property="due_date", type="string", format="date-time", example="2025-12-31 23:59:59"),
-     *                 @OA\Property(property="max_score", type="number", example=100),
-     *                 @OA\Property(property="status", type="string", example="published")
-     *             )
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=401,
-     *         description="Unauthenticated"
-     *     )
+     * path="/api/v1/assignments",
+     * tags={"Assignments"},
+     * summary="Get all assignments",
+     * description="Retrieve assignments based on user role",
+     * security={{"bearerAuth":{}}},
+     * @OA\Response(response=200, description="Successful operation"),
+     * @OA\Response(response=401, description="Unauthenticated")
      * )
-     *
-     * @return \Illuminate\Http\Response
      */
     public function index()
     {
@@ -61,17 +39,14 @@ class AssignmentController extends Controller
             $user = Auth::user();
 
             if ($user->role === "admin") {
-                // Admin bisa lihat semua assignments
                 $assignments = Assignment::with("course")->get();
             } elseif ($user->role === "instructor") {
-                // Instructor hanya bisa lihat assignments dari course yang dia ajar
                 $assignments = Assignment::with("course")
                     ->whereHas("course", function ($query) use ($user) {
                         $query->where("instructor_id", $user->instructor->id);
                     })
                     ->get();
             } elseif ($user->role === "student") {
-                // Student hanya bisa lihat assignments dari course yang dia ikuti
                 $enrolledCourseIds = $this->enrollmentService->getEnrolledCourseIds(
                     $user->student->id,
                 );
@@ -95,46 +70,25 @@ class AssignmentController extends Controller
     }
 
     /**
-     * Store a newly created resource in storage.
-     *
      * @OA\Post(
-     *     path="/api/v1/assignments",
-     *     summary="Create new assignment",
-     *     description="Create a new assignment for a course (Instructor/Admin only)",
-     *     tags={"Assignments"},
-     *     security={{"bearerAuth":{}}},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             required={"course_id", "title", "description", "due_date", "max_score"},
-     *             @OA\Property(property="course_id", type="integer", example=1),
-     *             @OA\Property(property="title", type="string", example="Quiz Mingguan 1"),
-     *             @OA\Property(property="description", type="string", example="Kerjakan quiz dengan teliti"),
-     *             @OA\Property(property="due_date", type="string", format="date-time", example="2025-12-31 23:59:59"),
-     *             @OA\Property(property="max_score", type="number", example=100),
-     *             @OA\Property(property="status", type="string", example="published", enum={"draft", "published", "closed"})
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=201,
-     *         description="Assignment created successfully"
-     *     ),
-     *     @OA\Response(
-     *         response=401,
-     *         description="Unauthenticated"
-     *     ),
-     *     @OA\Response(
-     *         response=403,
-     *         description="Forbidden"
-     *     ),
-     *     @OA\Response(
-     *         response=422,
-     *         description="Validation error"
-     *     )
+     * path="/api/v1/assignments",
+     * tags={"Assignments"},
+     * summary="Create new assignment",
+     * security={{"bearerAuth":{}}},
+     * @OA\RequestBody(
+     * required=true,
+     * @OA\JsonContent(
+     * required={"course_id", "title", "description", "due_date", "max_score"},
+     * @OA\Property(property="course_id", type="integer"),
+     * @OA\Property(property="title", type="string"),
+     * @OA\Property(property="description", type="string"),
+     * @OA\Property(property="due_date", type="string", format="date-time"),
+     * @OA\Property(property="max_score", type="number")
      * )
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
+     * ),
+     * @OA\Response(response=201, description="Created"),
+     * @OA\Response(response=403, description="Forbidden")
+     * )
      */
     public function store(Request $request)
     {
@@ -143,11 +97,25 @@ class AssignmentController extends Controller
             "title" => "required|string|max:255",
             "description" => "required|string",
             "due_date" => "nullable|date",
+            "max_score" => "required|integer|min:0|max:100"
         ]);
 
         $course = Course::find($validated["course_id"]);
         $user = $request->user();
-        if (!$user->instructor || $user->instructor->id !== $course->instructor_id) {
+
+        // --- PERBAIKAN LOGIKA OTORISASI ---
+        $isAuthorized = false;
+
+        if ($user->role === 'admin') {
+            $isAuthorized = true;
+        } elseif ($user->role === 'instructor' && $user->instructor) {
+            // Izinkan jika instruktur yang login adalah pemilik course ini
+            if ($user->instructor->id === $course->instructor_id) {
+                $isAuthorized = true;
+            }
+        }
+
+        if (!$isAuthorized) {
             return response()->json(
                 [
                     "message" => "You are not authorized to create assignments for this course.",
@@ -157,6 +125,7 @@ class AssignmentController extends Controller
         }
 
         try {
+            $validated['status'] = 'published'; // Default status
             $assignment = Assignment::create($validated);
             return response()->json($assignment, 201);
         } catch (\Exception $e) {
@@ -171,140 +140,53 @@ class AssignmentController extends Controller
     }
 
     /**
-     * Display the specified resource.
-     *
      * @OA\Get(
-     *     path="/api/v1/assignments/{id}",
-     *     summary="Get assignment details",
-     *     description="Get detailed information about a specific assignment",
-     *     tags={"Assignments"},
-     *     security={{"bearerAuth":{}}},
-     *     @OA\Parameter(
-     *         name="id",
-     *         in="path",
-     *         description="Assignment ID",
-     *         required=true,
-     *         @OA\Schema(type="integer")
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Successful operation",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="id", type="integer", example=1),
-     *             @OA\Property(property="course_id", type="integer", example=1),
-     *             @OA\Property(property="title", type="string", example="Quiz Mingguan 1"),
-     *             @OA\Property(property="description", type="string"),
-     *             @OA\Property(property="due_date", type="string", format="date-time"),
-     *             @OA\Property(property="max_score", type="number", example=100),
-     *             @OA\Property(property="status", type="string", example="published"),
-     *             @OA\Property(property="course", type="object")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=401,
-     *         description="Unauthenticated"
-     *     ),
-     *     @OA\Response(
-     *         response=404,
-     *         description="Assignment not found"
-     *     )
+     * path="/api/v1/assignments/{id}",
+     * tags={"Assignments"},
+     * summary="Get assignment details",
+     * security={{"bearerAuth":{}}},
+     * @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer")),
+     * @OA\Response(response=200, description="Success"),
+     * @OA\Response(response=404, description="Not found")
      * )
-     *
-     * @param  \App\Models\Assignment  $assignment
-     * @return \Illuminate\Http\Response
      */
     public function show(Assignment $assignment)
     {
         $user = Auth::user();
 
-        // Validasi: Student hanya bisa lihat assignment dari course yang dia ikuti
+        // Validasi Akses Student
         if ($user->role === "student") {
-            if (
-                !$this->enrollmentService->isStudentEnrolledInCourse(
-                    $user->student->id,
-                    $assignment->course_id,
-                )
-            ) {
-                return response()->json(
-                    [
-                        "message" =>
-                            "You are not enrolled in the course for this assignment.",
-                        "error" => "ENROLLMENT_REQUIRED",
-                    ],
-                    403,
-                );
+            if (!$this->enrollmentService->isStudentEnrolledInCourse($user->student->id, $assignment->course_id)) {
+                return response()->json(["message" => "You are not enrolled in this course.", "error" => "ENROLLMENT_REQUIRED"], 403);
             }
         }
 
-        // Instructor hanya bisa lihat assignment dari course yang dia ajar
+        // Validasi Akses Instructor
         if ($user->role === "instructor") {
             if ($assignment->course->instructor_id !== $user->instructor->id) {
-                return response()->json(
-                    [
-                        "message" =>
-                            "You are not authorized to view this assignment.",
-                        "error" => "UNAUTHORIZED",
-                    ],
-                    403,
-                );
+                return response()->json(["message" => "Unauthorized.", "error" => "UNAUTHORIZED"], 403);
             }
         }
 
-        $assignment->load("course", "submissions.student");
+        // --- PERBAIKAN LOAD RELASI ---
+        // Load submissions -> enrollment -> student -> user (agar dapat nama)
+        $assignment->load([
+            "course", 
+            "submissions.enrollment.student.user"
+        ]);
+        
         return response()->json($assignment);
     }
 
     /**
-     * Update the specified resource in storage.
-     *
      * @OA\Put(
-     *     path="/api/v1/assignments/{id}",
-     *     summary="Update assignment",
-     *     description="Update an existing assignment (Instructor/Admin only)",
-     *     tags={"Assignments"},
-     *     security={{"bearerAuth":{}}},
-     *     @OA\Parameter(
-     *         name="id",
-     *         in="path",
-     *         description="Assignment ID",
-     *         required=true,
-     *         @OA\Schema(type="integer")
-     *     ),
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             @OA\Property(property="title", type="string", example="Quiz Mingguan 1"),
-     *             @OA\Property(property="description", type="string"),
-     *             @OA\Property(property="due_date", type="string", format="date-time"),
-     *             @OA\Property(property="max_score", type="number", example=100),
-     *             @OA\Property(property="status", type="string", example="published")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Assignment updated successfully"
-     *     ),
-     *     @OA\Response(
-     *         response=401,
-     *         description="Unauthenticated"
-     *     ),
-     *     @OA\Response(
-     *         response=403,
-     *         description="Forbidden"
-     *     ),
-     *     @OA\Response(
-     *         response=404,
-     *         description="Assignment not found"
-     *     ),
-     *     @OA\Response(
-     *         response=422,
-     *         description="Validation error"
-     *     )
+     * path="/api/v1/assignments/{id}",
+     * tags={"Assignments"},
+     * summary="Update assignment",
+     * security={{"bearerAuth":{}}},
+     * @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer")),
+     * @OA\Response(response=200, description="Updated")
      * )
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\Models\Assignment  $assignment
-     * @return \Illuminate\Http\Response
      */
     public function update(Request $request, Assignment $assignment)
     {
@@ -313,70 +195,56 @@ class AssignmentController extends Controller
             "title" => "sometimes|required|string|max:255",
             "description" => "sometimes|required|string",
             "due_date" => "nullable|date",
+            "max_score" => "sometimes|numeric"
         ]);
+
+        // Cek Otorisasi Update (Admin atau Pemilik Course)
+        $user = Auth::user();
+        $isAuthorized = ($user->role === 'admin') || 
+                        ($user->role === 'instructor' && $user->instructor && $user->instructor->id === $assignment->course->instructor_id);
+
+        if (!$isAuthorized) {
+             return response()->json(["message" => "Unauthorized"], 403);
+        }
 
         try {
             $assignment->update($validated);
             return response()->json($assignment);
         } catch (\Exception $e) {
             return response()->json(
-                [
-                    "message" => "Error updating assignment",
-                    "error" => $e->getMessage(),
-                ],
+                ["message" => "Error updating assignment", "error" => $e->getMessage()],
                 500,
             );
         }
     }
 
     /**
-     * Remove the specified resource from storage.
-     *
      * @OA\Delete(
-     *     path="/api/v1/assignments/{id}",
-     *     summary="Delete assignment",
-     *     description="Delete an assignment (Instructor/Admin only)",
-     *     tags={"Assignments"},
-     *     security={{"bearerAuth":{}}},
-     *     @OA\Parameter(
-     *         name="id",
-     *         in="path",
-     *         description="Assignment ID",
-     *         required=true,
-     *         @OA\Schema(type="integer")
-     *     ),
-     *     @OA\Response(
-     *         response=204,
-     *         description="Assignment deleted successfully"
-     *     ),
-     *     @OA\Response(
-     *         response=401,
-     *         description="Unauthenticated"
-     *     ),
-     *     @OA\Response(
-     *         response=403,
-     *         description="Forbidden"
-     *     ),
-     *     @OA\Response(
-     *         response=404,
-     *         description="Assignment not found"
-     *     )
+     * path="/api/v1/assignments/{id}",
+     * tags={"Assignments"},
+     * summary="Delete assignment",
+     * security={{"bearerAuth":{}}},
+     * @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer")),
+     * @OA\Response(response=204, description="Deleted")
      * )
-     *
-     * @param  \App\Models\Assignment  $assignment
-     * @return \Illuminate\Http\Response
      */
     public function destroy(Assignment $assignment)
     {
+        // Cek Otorisasi Delete
+        $user = Auth::user();
+        $isAuthorized = ($user->role === 'admin') || 
+                        ($user->role === 'instructor' && $user->instructor && $user->instructor->id === $assignment->course->instructor_id);
+
+        if (!$isAuthorized) {
+             return response()->json(["message" => "Unauthorized"], 403);
+        }
+
         try {
             $assignment->delete();
             return response()->json(null, 204);
         } catch (\Exception $e) {
             return response()->json(
-                [
-                    "message" => "Error deleting assignment",
-                    "error" => $e->getMessage(),
-                ],
+                ["message" => "Error deleting assignment", "error" => $e->getMessage()],
                 500,
             );
         }

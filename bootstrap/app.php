@@ -13,7 +13,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // ✅ Add custom CORS middleware to API routes
+        $middleware->api(prepend: [
+            \App\Http\Middleware\HandleCorsPolicy::class,
+        ]);
+        
+        // ✅ Exclude API routes from CSRF verification
+        $middleware->validateCsrfTokens(except: [
+            'api/*',  // Semua route yang dimulai dengan /api/
+        ]);
+        
+        // ✅ Stateful API untuk Sanctum
+        $middleware->statefulApi();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

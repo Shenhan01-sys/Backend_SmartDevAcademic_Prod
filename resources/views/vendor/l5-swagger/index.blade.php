@@ -123,17 +123,25 @@
 <script src="{{ l5_swagger_asset($documentation, 'swagger-ui-standalone-preset.js') }}"></script>
 <script>
     window.onload = function() {
-        const urls = [];
-
-        @foreach($urlsToDocs as $title => $url)
-            urls.push({name: "{{ $title }}", url: "{{ $url }}"});
-        @endforeach
+        
+        // --- BAGIAN INI KITA ABAIKAN SAJA (BIAR GAK BINGUNG) ---
+        // const urls = [];
+        // @foreach($urlsToDocs as $title => $url)
+        //     urls.push({name: "{{ $title }}", url: "{{ $url }}"});
+        // @endforeach
 
         // Build a system
         const ui = SwaggerUIBundle({
             dom_id: '#swagger-ui',
-            urls: urls,
-            "urls.primaryName": "{{ $documentationTitle }}",
+            
+            // --- PERUBAHAN PENTING DISINI ---
+            // Ganti 'urls: urls' menjadi 'url' (string langsung)
+            // urls: urls,  <-- HAPUS ATAU KOMENTARI BARIS INI
+            
+            url: "https://portohansgunawan.my.id/api-docs/api-docs.json", // <--- INI KUNCINYA!
+
+            // --------------------------------
+            
             operationsSorter: {!! isset($operationsSorter) ? '"' . $operationsSorter . '"' : 'null' !!},
             configUrl: {!! isset($configUrl) ? '"' . $configUrl . '"' : 'null' !!},
             validatorUrl: {!! isset($validatorUrl) ? '"' . $validatorUrl . '"' : 'null' !!},

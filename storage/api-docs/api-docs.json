@@ -15,7 +15,7 @@
     },
     "servers": [
         {
-            "url": "http://127.0.0.1:8000",
+            "url": "http://portohansgunawan.my.id",
             "description": "API Server"
         }
     ],
@@ -4785,9 +4785,9 @@
                 "scheme": "https",
                 "flows": {
                     "password": {
-                        "authorizationUrl": "http://localhost:8000/oauth/authorize",
-                        "tokenUrl": "http://localhost:8000/oauth/token",
-                        "refreshUrl": "http://localhost:8000/token/refresh",
+                        "authorizationUrl": "http://portohansgunawan.my.id/oauth/authorize",
+                        "tokenUrl": "http://portohansgunawan.my.id/oauth/token",
+                        "refreshUrl": "http://portohansgunawan.my.id/token/refresh",
                         "scopes": []
                     }
                 }

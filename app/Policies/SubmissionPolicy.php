@@ -27,12 +27,14 @@ class SubmissionPolicy
         
         // Instructor can view submissions in their course
         if ($user->role === 'instructor' && $user->instructor) {
+            // Pastikan akses ke course melalui assignment
             return $user->instructor->id === $submission->assignment->course->instructor_id;
         }
         
         // Student can view their own submission
         if ($user->role === 'student' && $user->student) {
-            return $user->student->id === $submission->student_id;
+            // Cek kepemilikan via enrollment
+            return $submission->enrollment && $submission->enrollment->student_id === $user->student->id;
         }
         
         return false;
@@ -51,7 +53,24 @@ class SubmissionPolicy
      */
     public function update(User $user, Submission $submission): bool
     {
-        return $user->student && $user->student->id === $submission->student_id;
+        // 1. Admin boleh update apa saja
+        if ($user->role === 'admin') {
+            return true;
+        }
+
+        // 2. Instructor boleh update (untuk memberi NILAI & FEEDBACK)
+        if ($user->role === 'instructor' && $user->instructor) {
+            // Cek apakah instruktur ini yang mengajar course dari tugas tersebut
+            return $user->instructor->id === $submission->assignment->course->instructor_id;
+        }
+
+        // 3. Student boleh update (untuk RE-UPLOAD tugas, jika belum dinilai/deadline belum lewat)
+        if ($user->role === 'student' && $user->student) {
+            // Cek kepemilikan via enrollment
+            return $submission->enrollment && $submission->enrollment->student_id === $user->student->id;
+        }
+
+        return false;
     }
 
     /**
@@ -59,7 +78,17 @@ class SubmissionPolicy
      */
     public function delete(User $user, Submission $submission): bool
     {
-        return $user->student && $user->student->id === $submission->student_id;
+        // Admin boleh hapus
+        if ($user->role === 'admin') {
+            return true;
+        }
+
+        // Student boleh hapus submission sendiri
+        if ($user->role === 'student' && $user->student) {
+            return $submission->enrollment && $submission->enrollment->student_id === $user->student->id;
+        }
+        
+        return false;
     }
 
     /**
